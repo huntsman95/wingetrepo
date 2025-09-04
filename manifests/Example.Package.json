@@ -1,0 +1,43 @@
+{
+  "PackageIdentifier": "Example.Package",
+  "PackageName": "Example Package",
+  "Publisher": "Example Publisher",
+  "Versions": [
+    {
+      "PackageVersion": "1.0.0",
+      "DefaultLocale": {
+        "PackageLocale": "en-US",
+        "Publisher": "Example Publisher",
+        "PackageName": "Example Package",
+        "License": "MIT",
+        "ShortDescription": "An example package for winget REST API"
+      },
+      "Installers": [
+        {
+          "Architecture": "x64",
+          "InstallerType": "msi",
+          "InstallerUrl": "https://example.com/download/example-1.0.0.msi",
+          "InstallerSha256": "1234567890abcdef"
+        }
+      ]
+    },
+    {
+      "PackageVersion": "1.1.0",
+      "DefaultLocale": {
+        "PackageLocale": "en-US",
+        "Publisher": "Example Publisher",
+        "PackageName": "Example Package",
+        "License": "MIT",
+        "ShortDescription": "An updated example package"
+      },
+      "Installers": [
+        {
+          "Architecture": "x64",
+          "InstallerType": "msi",
+          "InstallerUrl": "https://example.com/download/example-1.1.0.msi",
+          "InstallerSha256": "abcdef1234567890"
+        }
+      ]
+    }
+  ]
+}
