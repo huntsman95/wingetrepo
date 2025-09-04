@@ -1,6 +1,6 @@
 param(
     [int]$Port = 8780,
-    [string]$ManifestsPath = "./manifests"
+    [string]$ManifestsPath = './manifests'
 )
 
 
@@ -13,14 +13,18 @@ if (!(Test-Path $ManifestsPath)) {
 }
 
 # Ensure logs directory exists
-if (!(Test-Path "logs")) {
-    New-Item -ItemType Directory -Path "logs" | Out-Null
+if (!(Test-Path 'logs')) {
+    New-Item -ItemType Directory -Path 'logs' | Out-Null
 }
 
 Start-PodeServer {
     # Add endpoint
     # Add-PodeEndpoint -Address * -Port $Port -Protocol Http
-    Add-PodeEndpoint -Address localhost -Port $Port -Protocol Http
+    # Add-PodeEndpoint -Address localhost -Port $Port -Protocol Http
+    Add-PodeEndpoint -Address * -Port $Port -Protocol Https `
+        -CertificateName '*.thehuntzman.net' `
+        -CertificateStoreLocation LocalMachine `
+        -CertificateStoreName My
 
     Set-PodeState -Name 'ManifestsPath' -Value $ManifestsPath
 
@@ -38,12 +42,13 @@ Start-PodeServer {
     function Get-AllManifests {
         $manifests = @()
         $ManifestsPath = (Get-PodeState -Name 'ManifestsPath')
-        $files = Get-ChildItem -Path $ManifestsPath -Filter "*.json"
+        $files = Get-ChildItem -Path $ManifestsPath -Filter '*.json'
         foreach ($file in $files) {
             try {
                 $content = Get-Content -Path $file.FullName -Raw | ConvertFrom-Json
                 $manifests += $content
-            } catch {
+            }
+            catch {
                 Write-PodeErrorLog -Exception $_.Exception
             }
         }
@@ -68,18 +73,20 @@ Start-PodeServer {
             $match = $false
             if ($manifest.PackageIdentifier -like "*$text*") {
                 $match = $true
-            } elseif ($manifest.PackageName -and $manifest.PackageName -like "*$text*") {
+            }
+            elseif ($manifest.PackageName -and $manifest.PackageName -like "*$text*") {
                 $match = $true
-            } elseif ($manifest.Publisher -and $manifest.Publisher -like "*$text*") {
+            }
+            elseif ($manifest.Publisher -and $manifest.Publisher -like "*$text*") {
                 $match = $true
             }
 
             if ($match) {
                 $result = @{
                     PackageIdentifier = $manifest.PackageIdentifier
-                    PackageName = $manifest.PackageName
-                    Publisher = $manifest.Publisher
-                    Versions = @()
+                    PackageName       = $manifest.PackageName
+                    Publisher         = $manifest.Publisher
+                    Versions          = @()
                 }
                 foreach ($version in $manifest.Versions) {
                     $result.Versions += @{ Version = $version.PackageVersion }
@@ -96,7 +103,7 @@ Start-PodeServer {
         $ManifestsPath = (Get-PodeState -Name 'ManifestsPath')
         $packageId = $WebEvent.Parameters['packageId']
         if (!$packageId) {
-            Write-PodeJsonResponse -Value @{ error = "packageId is required" } -StatusCode 400
+            Write-PodeJsonResponse -Value @{ error = 'packageId is required' } -StatusCode 400
             return
         }
 
@@ -104,7 +111,7 @@ Start-PodeServer {
 
         $manifestFile = Join-Path $ManifestsPath "$packageId.json"
         if (!(Test-Path $manifestFile)) {
-            Write-PodeJsonResponse -Value @{ error = "Package not found" } -StatusCode 404
+            Write-PodeJsonResponse -Value @{ error = 'Package not found' } -StatusCode 404
             return
         }
 
@@ -116,8 +123,9 @@ Start-PodeServer {
                 $filteredVersions = $manifest.Versions | Where-Object { $_.PackageVersion -eq $version }
                 if ($filteredVersions) {
                     $manifest.Versions = $filteredVersions
-                } else {
-                    Write-PodeJsonResponse -Value @{ error = "Version not found" } -StatusCode 404
+                }
+                else {
+                    Write-PodeJsonResponse -Value @{ error = 'Version not found' } -StatusCode 404
                     return
                 }
             }
@@ -127,13 +135,19 @@ Start-PodeServer {
             $response = @{
                 Data = @{
                     PackageIdentifier = $manifest.PackageIdentifier
-                    Versions = $manifest.Versions
+                    Versions          = $manifest.Versions
                 }
             }
             Write-PodeJsonResponse -Value $response
-        } catch {
-            Write-PodeErrorLog -Exception $_.Exception
-            Write-PodeJsonResponse -Value @{ error = "Invalid manifest" } -StatusCode 500
         }
+        catch {
+            Write-PodeErrorLog -Exception $_.Exception
+            Write-PodeJsonResponse -Value @{ error = 'Invalid manifest' } -StatusCode 500
+        }
+    }
+
+    Add-PodeRoute -Method Get -Path '/information' -ScriptBlock {
+        $responseData = '{"Data": {"SourceIdentifier": "Pode", "ServerSupportedVersions": ["1.4.0", "1.5.0"]}}'
+        Write-PodeJsonResponse -Value ($responseData | ConvertFrom-Json)
     }
 }

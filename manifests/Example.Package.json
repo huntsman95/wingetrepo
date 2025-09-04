@@ -16,8 +16,8 @@
         {
           "Architecture": "x64",
           "InstallerType": "msi",
-          "InstallerUrl": "https://example.com/download/example-1.0.0.msi",
-          "InstallerSha256": "1234567890abcdef"
+          "InstallerUrl": "https://www.7-zip.org/a/7z2501-x64.msi",
+          "InstallerSha256": "E7EB0B7ED5EFA4E087B7B17F191797F7AF5B7F442D1290C66F3A21777005EF57"
         }
       ]
     },
@@ -34,8 +34,8 @@
         {
           "Architecture": "x64",
           "InstallerType": "msi",
-          "InstallerUrl": "https://example.com/download/example-1.1.0.msi",
-          "InstallerSha256": "abcdef1234567890"
+          "InstallerUrl": "https://www.7-zip.org/a/7z2501-x64.msi",
+          "InstallerSha256": "E7EB0B7ED5EFA4E087B7B17F191797F7AF5B7F442D1290C66F3A21777005EF57"
         }
       ]
     }
