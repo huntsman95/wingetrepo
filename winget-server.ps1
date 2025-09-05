@@ -57,45 +57,81 @@ Start-PodeServer {
 
     # POST /manifestSearch
     Add-PodeRoute -Method Post -Path '/manifestSearch' -ScriptBlock {
-        $query = $WebEvent.Data.Query
-        if (!$query -or !$query.KeyWord) {
-            Write-PodeJsonResponse -Value @{ Data = @() } -StatusCode 400
-            return
-        }
-
-        $text = $query.KeyWord
+        $data = $WebEvent.Data
         $manifests = Get-AllManifests
 
-        Write-PodeHost $manifests
+        # Start with all manifests
+        $filteredManifests = $manifests
 
-        $results = @()
-        foreach ($manifest in $manifests) {
-            $match = $false
-            if ($manifest.PackageIdentifier -like "*$text*") {
-                $match = $true
-            }
-            elseif ($manifest.PackageName -and $manifest.PackageName -like "*$text*") {
-                $match = $true
-            }
-            elseif ($manifest.Publisher -and $manifest.Publisher -like "*$text*") {
-                $match = $true
-            }
-
-            if ($match) {
-                $result = @{
-                    PackageIdentifier = $manifest.PackageIdentifier
-                    PackageName       = $manifest.PackageName
-                    Publisher         = $manifest.Publisher
-                    Versions          = @()
-                }
-                foreach ($version in $manifest.Versions) {
-                    $result.Versions += @{ Version = $version.PackageVersion }
-                }
-                $results += $result
+        # Apply Query if present
+        if ($data.Query -and $data.Query.KeyWord) {
+            $keyword = $data.Query.KeyWord
+            $filteredManifests = $filteredManifests | Where-Object {
+                $_.PackageIdentifier -like "*$keyword*" -or
+                $_.PackageName -like "*$keyword*" -or
+                $_.Publisher -like "*$keyword*"
             }
         }
 
-        Write-PodeJsonResponse -Value @{ Data = $results }
+        # Apply Inclusions if present
+        if ($data.Inclusions) {
+            $inclusionResults = @()
+            foreach ($inclusion in $data.Inclusions) {
+                $field = $inclusion.PackageMatchField
+                $keyword = $inclusion.RequestMatch.KeyWord
+
+                $matchedManifests = $filteredManifests | Where-Object {
+                    switch ($field) {
+                        'PackageIdentifier' { $_.PackageIdentifier -like "*$keyword*" }
+                        'PackageName' { $_.PackageName -and $_.PackageName -like "*$keyword*" }
+                        'Publisher' { $_.Publisher -and $_.Publisher -like "*$keyword*" }
+                        'ProductCode' { $_.PackageIdentifier -like "*$keyword*" } # Use identifier as fallback
+                        'PackageFamilyName' { $_.PackageName -like "*$keyword*" } # Use name as fallback
+                        default { $false }
+                    }
+                }
+                $inclusionResults += $matchedManifests
+            }
+            # Union of all inclusions
+            $filteredManifests = $inclusionResults | Select-Object -Unique
+        }
+
+        # Apply Filters if present
+        if ($data.Filters) {
+            foreach ($filter in $data.Filters) {
+                $field = $filter.PackageMatchField
+                $keyword = $filter.RequestMatch.KeyWord
+
+                $filteredManifests = $filteredManifests | Where-Object {
+                    switch ($field) {
+                        'PackageIdentifier' { $_.PackageIdentifier -like "*$keyword*" }
+                        'PackageName' { $_.PackageName -and $_.PackageName -like "*$keyword*" }
+                        'Publisher' { $_.Publisher -and $_.Publisher -like "*$keyword*" }
+                        default { $true }
+                    }
+                }
+            }
+        }
+
+        # Only include manifests that have versions
+        $filteredManifests = $filteredManifests | Where-Object { $_.Versions -and $_.Versions.Count -gt 0 }
+
+        # Build results
+        $results = @()
+        foreach ($manifest in $filteredManifests) {
+            $result = @{
+                PackageIdentifier = $manifest.PackageIdentifier
+                PackageName       = $manifest.PackageName
+                Publisher         = $manifest.Publisher
+                Versions          = @()
+            }
+            foreach ($version in $manifest.Versions) {
+                $result.Versions += @{ PackageVersion = $version.PackageVersion }
+            }
+            $results += $result
+        }
+
+        Write-PodeJsonResponse -Value @{ Data = $results; ContinuationToken = $null }
     }
 
     # GET /packageManifests
@@ -111,7 +147,8 @@ Start-PodeServer {
 
         $manifestFile = Join-Path $ManifestsPath "$packageId.json"
         if (!(Test-Path $manifestFile)) {
-            Write-PodeJsonResponse -Value @{ error = 'Package not found' } -StatusCode 404
+            # Return 204 No Content as per winget.pro implementation
+            Write-PodeJsonResponse -Value $null -StatusCode 204
             return
         }
 
@@ -146,8 +183,14 @@ Start-PodeServer {
         }
     }
 
+    # GET /information
     Add-PodeRoute -Method Get -Path '/information' -ScriptBlock {
-        $responseData = '{"Data": {"SourceIdentifier": "Pode", "ServerSupportedVersions": ["1.4.0", "1.5.0"]}}'
-        Write-PodeJsonResponse -Value ($responseData | ConvertFrom-Json)
+        $response = @{
+            Data = @{
+                SourceIdentifier = 'Pode'
+                ServerSupportedVersions = @('1.4.0', '1.5.0')
+            }
+        }
+        Write-PodeJsonResponse -Value $response
     }
 }
